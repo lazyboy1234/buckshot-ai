@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="One table. Three rounds. An AI dealer that plays the odds.">
+  <meta name="theme-color" content="#141714">
+  <title>Live or Blank</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+  </script>
+  <script type="module" src="./game.js"></script>
+</head>
+<body data-phase="landing">
+  <main>
+    <div id="view" aria-hidden="true"></div>
+    <div id="scene-shade" aria-hidden="true"></div>
+    <header class="topline">
+      <div class="wordmark" id="wordmark"><i class="mark" aria-hidden="true"></i> The charge room</div>
+      <div class="utility"><button class="quiet" id="mute" type="button" aria-pressed="false">Sound on</button></div>
+    </header>
+    <section id="landing" class="title" aria-labelledby="headline">
+      <h1 id="headline"><span>Live or</span><span>Blank</span></h1>
+      <p>Three rounds against the Dealer. Walk out with $70,000.</p>
+      <button class="primary" id="sit" type="button" disabled>Sit down <span aria-hidden="true">↗</span></button>
+    </section>
+    <section id="hud" aria-label="Match status and controls" hidden>
+      <div class="board">
+        <div class="stage"><div class="kicker" id="round">Round 01 / 03</div><div id="round-title"></div></div>
+        <div>
+          <div class="loads"><span class="ammo live" id="live-count"></span><span class="ammo blank" id="blank-count"></span></div>
+          <div class="pot">$70,000 IN PLAY</div>
+        </div>
+        <div class="status">
+          <div class="hp" id="dealer-hp"><span>Dealer</span><span class="charge"></span></div>
+          <div class="hp" id="player-hp"><span>You</span><span class="charge"></span></div>
+        </div>
+        <div id="wire-warning" hidden>Wires cut · No healing</div>
+      </div>
+      <div id="speech" hidden><b>Dealer</b><span></span></div>
+      <div class="dock">
+        <div class="inventory" id="inventory" aria-label="Your items"></div>
+        <div class="notice" role="status" aria-live="polite"><strong id="turn-label"></strong><span id="note"></span></div>
+        <div class="actions">
+          <button class="action hot" id="arm" type="button">Pick up shotgun</button>
+          <button class="action" id="self" type="button" hidden>Fire at yourself</button>
+          <button class="action hot" id="other" type="button" hidden>Fire at dealer</button>
+        </div>
+      </div>
+      <div id="tip" hidden></div>
+    </section>
+    <section id="end" aria-labelledby="verdict" hidden>
+      <div id="end-kicker" class="kicker"></div>
+      <h2 id="verdict"></h2>
+      <p id="end-note"></p>
+      <button class="primary" id="replay" type="button">Play again <span aria-hidden="true">↗</span></button>
+    </section>
+    <pre id="debug" hidden></pre>
+    <div id="fault" role="alert" hidden></div>
+  </main>
+  <noscript>Enable JavaScript to play Live or Blank.</noscript>
+</body>
+</html>

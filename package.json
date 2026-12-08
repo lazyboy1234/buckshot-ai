@@ -1,0 +1,6 @@
+{
+  "name": "live-or-blank",
+  "private": true,
+  "type": "module",
+  "scripts": { "sim": "node sim_tournament.mjs" }
+}
