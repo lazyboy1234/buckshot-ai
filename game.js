@@ -11,6 +11,7 @@ const mode = options.get('mode');
 const prototype = mode === 'v1_proto';
 const debugging = mode === 'v2_debug';
 const cinematic = mode === 'v3_match';
+const cover = mode === 'cover_cam';
 const presentation = prototype || debugging || cinematic;
 const frameMode = presentation && options.get('capture') === '1';
 const compactAnimations = matchMedia('(prefers-reduced-motion: reduce)').matches && !presentation;
@@ -494,7 +495,7 @@ function step(time, render = true) {
 }
 
 try {
-  world = makeWorld($('view'), { prototype, debug: debugging });
+  world = await makeWorld($('view'), { prototype, debug: debugging, cover });
   $('sit').disabled = false;
   $('sit').addEventListener('click', matchStart);
   $('replay').addEventListener('click', matchStart);
@@ -551,7 +552,7 @@ try {
     requestAnimationFrame(tick);
   }
 } catch (error) {
-  $('fault').textContent = 'The 3D room did not start. Reload in a browser with WebGL 2 enabled.';
+  $('fault').textContent = 'The 3D scene did not load. Check your connection and reload in a WebGL 2 browser.';
   $('fault').hidden = false;
   throw error;
 }

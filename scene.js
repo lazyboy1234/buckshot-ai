@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { seeded } from './ai_engine.js';
-import { ball, box, buildRoom, canvas, canvasTexture, mesh, palette, unlit } from './room.js';
-import { buildDealer, buildGun, itemModel, shellModel } from './objects.js';
+import { ball, box, buildRoom, canvas, canvasTexture, lightVoid, mesh, palette, unlit } from './room.js';
+import { buildDealer, buildGun, loadCoverAssets } from './cover-assets.js';
+import { itemModel } from './objects.js';
 
 const vec = (x, y, z) => new T.Vector3(x, y, z);
 const Z = vec(0, 0, 1);
@@ -9,19 +10,23 @@ const clamp = (x, min = 0, max = 1) => T.MathUtils.clamp(x, min, max);
 const ease = (x) => { const t = clamp(x); return t * t * (3 - 2 * t); };
 const idlePos = () => vec(-.38, .247, .53);
 const idleQ = new T.Quaternion().setFromEuler(new T.Euler(0, 2.57, -.025));
+const dealerHold = vec(.015, .874, -1.44);
+const dealerHoldQ = new T.Quaternion().setFromEuler(new T.Euler(.020, .622, -.019));
 const frame = {
-  room: [[.03, 1.92, 4.86], [.05, .66, -.61], 49],
-  dealer: [[-.45, 1.55, 3.23], [-.08, .82, -1.92], 46],
-  table: [[-.34, 2.51, 4.46], [.10, .18, -.62], 50],
-  monitor: [[2.54, 1.42, 3.02], [1.32, .25, -.43], 44],
-  landing: [[-2.61, 1.94, 4.90], [-1.86, .76, -.63], 49],
+  room: [[.03, 1.87, 4.53], [.02, .64, -1.28], 42],
+  dealer: [[-.32, 1.64, 3.39], [0, 1.00, -2.01], 37],
+  table: [[-.27, 2.45, 4.37], [.07, .42, -1.03], 45],
+  monitor: [[.51, 1.71, 4.11], [.11, .71, -1.32], 42],
+  landing: [[-.61, 1.64, 4.65], [-.70, .91, -1.50], 43],
+  cover: [[.015, 1.56, 4.78], [.015, 1.292, -2.14], 35],
 };
 const portraits = {
-  room: [[.06, 1.88, 4.91], [.03, .53, -.61], 53],
-  dealer: [[-.25, 1.52, 3.30], [-.05, .88, -1.76], 53],
-  table: [[-.18, 2.16, 4.75], [.0, .28, -.48], 53],
-  monitor: [[1.9, 1.55, 3.58], [1.40, .43, -.51], 51],
-  landing: [[.07, 1.83, 4.98], [-.01, .47, -.60], 55],
+  room: [[.03, 1.60, 5.22], [.01, .62, -1.26], 43],
+  dealer: [[-.10, 1.60, 4.87], [0, .97, -1.86], 42],
+  table: [[-.14, 1.96, 5.30], [0, .51, -1.04], 45],
+  monitor: [[.10, 1.61, 4.96], [0, .70, -1.12], 43],
+  landing: [[.02, 1.58, 5.24], [0, .58, -1.04], 44],
+  cover: [[.02, 1.56, 5.78], [.02, 1.18, -1.86], 50],
 };
 
 function vaporMap() {
@@ -47,81 +52,35 @@ function smoke(scene, texture, i) {
   return cloud;
 }
 
-function lights(scene, room) {
-  scene.add(new T.HemisphereLight(0xabb6ca, 0x514738, .86));
-  const key = new T.SpotLight(0xffdea6, 79, 16, .65, .68, 2);
-  key.position.set(-.28, 2.49, -.36);
-  key.target.position.set(0, -.30, -.16);
-  key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
-  key.shadow.bias = -.00016;
-  key.shadow.normalBias = .039;
-  key.shadow.radius = 3;
-  key.shadow.camera.near = .2;
-  key.shadow.camera.far = 10;
-  scene.add(key, key.target);
-  const face = new T.SpotLight(0xe0c4a6, 19, 12, .55, .86, 2);
-  face.position.set(-1.68, 1.63, .94);
-  face.target.position.set(0, .86, -2.55);
-  scene.add(face, face.target);
-  const edge = new T.PointLight(0x87ae92, 15, 8, 1.55);
-  edge.position.set(2.8, 1.3, -2.20);
-  scene.add(edge);
-  const wall = new T.PointLight(0xb97751, 12, 9, 1.5);
-  wall.position.set(-3.57, 1.37, -2.77);
-  scene.add(wall);
-  const bounce = new T.PointLight(0xaaba9c, 8, 8, 1.7);
-  bounce.position.set(.39, .80, 2.40);
-  scene.add(bounce);
-
-  const haze = new T.ShaderMaterial({
-    transparent: true, depthWrite: false, side: T.DoubleSide,
-    uniforms: { uColor: { value: new T.Color(0xe3be86) }, uPower: { value: .12 } },
-    vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vP; void main(){vUv=uv; vN=normalize(normalMatrix*normal); vec4 p=modelViewMatrix*vec4(position,1.); vP=p.xyz; gl_Position=projectionMatrix*p;}',
-    fragmentShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vP; uniform vec3 uColor; uniform float uPower; void main(){float a=abs(dot(normalize(vN),normalize(vP))); float fade=sin(vUv.y*3.14159); gl_FragColor=vec4(uColor,uPower*fade*a*a);}',
-  });
-  const beam = mesh(scene, new T.CylinderGeometry(.22, 2.11, 2.6, 44, 1, true), haze, -.20, 1.17, -.32, false);
-  beam.receiveShadow = false;
-  return {
-    update(t, stage, cut) {
-      const dipped = (Math.sin(t * 6.82) + .85 * Math.cos(t * 19.2)) > 1.52;
-      const risk = stage === 3;
-      key.intensity = (risk ? 52 : 69) * (dipped ? .66 : 1) * (1 + Math.sin(t * 2.6) * .038);
-      key.color.setHex(risk ? 0xffaa7f : 0xffe5be);
-      room.bulbMaterial.color.setHex(risk ? 0xff9475 : 0xffe2ac);
-      room.hazard.intensity = risk ? 17 + 14 * Math.max(0, Math.sin(t * (cut ? 7.2 : 2.1))) : 0;
-      room.hazardLens.visible = risk;
-      haze.uniforms.uColor.value.setHex(risk ? 0xd46d4d : 0xd4aa6c);
-      haze.uniforms.uPower.value = dipped ? .016 : .07;
-      room.lamp.rotation.z = -.05 + .016 * Math.sin(t * 1.57);
-    },
-  };
-}
-
-export function makeWorld(mount, { prototype = false, debug = false } = {}) {
+export async function makeWorld(mount, { prototype = false, debug = false, cover = false } = {}) {
+  const assets = await loadCoverAssets();
   const scene = new T.Scene();
-  scene.background = new T.Color(prototype ? 0x9ea5a1 : 0x110f0e);
-  if (!prototype) scene.fog = new T.FogExp2(0x161511, .069);
-  const renderer = new T.WebGLRenderer({ antialias: !prototype, powerPreference: 'high-performance' });
+  scene.background = new T.Color(0x020403);
+  const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = T.SRGBColorSpace;
-  renderer.toneMapping = prototype ? T.NoToneMapping : T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.24;
-  renderer.shadowMap.enabled = !prototype;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.02;
+  renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   mount.append(renderer.domElement);
 
-  const camera = new T.PerspectiveCamera(49, 1, .10, 35);
+  const camera = new T.PerspectiveCamera(42, 1, .10, 35);
   const aimAt = new T.Vector3();
-  let portrait = false, initialized = false;
-  const m = prototype ? { shell: unlit(0x9b983b), brass: unlit(0xbda042), iron: unlit(0x8e9494) } : palette();
-  const room = prototype ? null : buildRoom(scene, m);
-  const lighting = room ? lights(scene, room) : null;
-  if (prototype) {
-    box(scene, unlit(0x4e9860), 5.5, .30, 4.35, 0, -.17, .05, false);
-    box(scene, unlit(0x748176), 20, .19, 18, 0, -1.10, 0, false);
+  let portrait = false, initialized = false, gripBlend = 1;
+  const m = palette();
+  buildRoom(scene, m);
+  const light = lightVoid(scene);
+  const gun = buildGun(scene, assets.gun);
+  const dealer = buildDealer(scene, assets.model, assets.mask);
+  if (cover) {
+    for (const [kind, x, z, yaw] of [['L', -.653, -.32, 2.46], ['B', -.382, -.02, 2.46]]) {
+      const shell = assets.shell(kind);
+      shell.position.set(x, .076, z);
+      shell.rotation.y = yaw;
+      shell.scale.setScalar(1.58);
+      scene.add(shell);
+    }
   }
-  const gun = buildGun(scene, m, prototype);
-  const dealer = buildDealer(scene, m, prototype);
   const plasma = new T.PointLight(0xff6e25, 0, 7, 1.6);
   scene.add(plasma);
   const flashMat = new T.MeshBasicMaterial({ color: 0xffb947, transparent: true,
@@ -132,7 +91,6 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
     new T.MeshBasicMaterial({ color: 0xffebbd, toneMapped: false }), 0, 0, 0, false);
 
   let vaporTexture;
-  const fog = prototype ? [] : Array.from({ length: 13 }, (_, i) => smoke(scene, vaporMapShared(), i));
   const gunSmoke = prototype ? [] : Array.from({ length: 7 }, (_, i) => smoke(scene, vaporMapShared(), i + 3));
   const cigSmoke = prototype ? [] : Array.from({ length: 6 }, (_, i) => smoke(scene, vaporMapShared(), i + 8));
   function vaporMapShared() { return vaporTexture ||= vaporMap(); }
@@ -225,7 +183,7 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
     const total = left.live + left.blank;
     for (let i = 0; i < total; i++) {
       const isLive = i < left.live;
-      const node = shellModel(m, isLive ? 'L' : 'B');
+      const node = assets.shell(isLive ? 'L' : 'B');
       node.scale.setScalar(1.14);
       scene.add(node);
       tray.push({ node, x: (i - (total - 1) / 2) * .168, sign: isLive ? -1 : 1, t: t + .32 + i * .11 });
@@ -249,7 +207,7 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
 
   function eject(shell, t, actor) {
     ejection = { t };
-    const node = shellModel(m, shell);
+    const node = assets.shell(shell);
     const rng = seeded(Math.round(t * 90) + shell.charCodeAt(0) + actor * 991);
     const from = gun.port.getWorldPosition(new T.Vector3());
     from.y = Math.max(.27, from.y);
@@ -276,7 +234,7 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
 
   function direct(focus, expires = Infinity) { transientCamera = { focus, expires }; }
 
-  function setGun(t, state, ready) {
+  function setGun(t, dt, state, ready) {
     const age = firstAim ? t - firstAim.at : -1;
     const fired = activeShot ? t - activeShot.t : -1;
     const useItem = itemEffect && t - itemEffect.t < 1.82;
@@ -288,16 +246,25 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
     const actor = maintain > .02 ? firstAim.actor : state.turn;
     const short = fired >= 0 && fired < 1.42 ? Boolean(activeShot.event.short) :
       Boolean(state.boosted?.[actor]) && !(shaft && t - shaft.t < .76);
+    const playerHolding = ready && state.turn === 0;
+    const held = cover || !playerHolding;
+    gripBlend = cover ? 1 : T.MathUtils.lerp(gripBlend, held ? 1 : 0, 1 - Math.exp(-dt * 7.5));
+    const stockAge = stockIn ? t - stockIn.t : 10;
+    const onTable = !cover && (stockAge < 2.25 || (useItem && itemEffect.actor === 1));
+    const holding = onTable ? 0 : gripBlend;
+    const settle = onTable ? 0 : ease((stockAge - 2.25) / .46);
     let at = idlePos();
-    if (ready && state.turn === 0 && !useItem) at.add(vec(.12, .06, .24));
-    if (useItem && itemEffect.type === 'beer' && itemEffect.actor === 1) at.z -= .36;
-    let angle = idleQ.clone();
+    if (playerHolding && !useItem) at.add(vec(.12, .06, .24));
+    at.lerp(dealerHold, holding * settle);
+    at.y += Math.sin(t * 1.87) * .018 * holding * settle;
+    const angle = idleQ.clone().slerp(dealerHoldQ, holding * settle);
+    gun.showShort(short, pump);
     if (maintain > 0) {
       const shooter = firstAim.actor;
       const facesSelf = firstAim.target === 'self';
       const squared = firstAim.clip;
       const muzzleWorld = shooter === 1 ?
-        facesSelf ? vec(-.51, .83, -2.01) : vec(-.12, .70, -.85) :
+        facesSelf ? vec(-.51, 1.08, -2.01) : vec(-.13, .79, -.66) :
         facesSelf ? vec(.33, .91, 2.32) : vec(.11, .58, .25);
       if (squared) new T.Box3().setFromObject(dealer.jaw || dealer.skull).getCenter(muzzleWorld);
       const aimPoint = shooter === 1 ? facesSelf ? vec(-.44, 1.05, -2.62) : vec(.17, 1.25, 3.70) :
@@ -305,12 +272,12 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
       const aimingAtDealer = shooter === 1 ? facesSelf : !facesSelf;
       if (aimingAtDealer && !squared) {
         dealer.skull.getWorldPosition(aimPoint);
-        if (shooter === 1) muzzleWorld.copy(aimPoint).add(vec(-.26, .16, prototype ? .55 : .61));
+        if (shooter === 1) muzzleWorld.copy(aimPoint).add(vec(-.30, -.20, .63));
       }
       if (squared) aimPoint.copy(muzzleWorld).add(vec(.05, .23, -2));
       const heading = aimPoint.sub(muzzleWorld).normalize();
       const turned = new T.Quaternion().setFromUnitVectors(Z, heading);
-      const muzzleLocal = vec(0, .116, prototype ? 1.19 : short ? .796 : 1.315);
+      const muzzleLocal = gun.muzzle.position.clone().multiply(gun.root.scale);
       const root = muzzleWorld.clone().sub(muzzleLocal.applyQuaternion(turned));
       root.addScaledVector(heading, -recoil * (activeShot?.event.short ? .46 : .26));
       root.y += recoil * .08;
@@ -320,13 +287,12 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
     gun.root.position.copy(at);
     gun.root.quaternion.copy(angle);
     gun.root.rotateX(recoil * .17);
-    gun.pump.position.z = -.25 * pump;
-    gun.showShort(short, pump);
     gun.root.updateMatrixWorld(true);
-    return { maintain, fired, pump };
+    const heldByDealer = maintain > .09 ? firstAim.actor === 1 : holding * settle > .82;
+    return { maintain, fired, heldByDealer, brace: holding * settle * (1 - maintain) };
   }
 
-  function updateProps(t, hold) {
+  function updateProps(t) {
     let left, right, puffs = null, sparks = null;
     const yr = stockIn ? t - stockIn.t : 50;
     for (const row of layout) for (const [i, node] of row.entries()) {
@@ -344,10 +310,6 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
       crate.visible = Boolean(stockIn?.supplies && yr > 0 && yr < 2.75);
       crate.position.y = .02 - ease((yr - 1.96) / .77) * .52;
       lid.rotation.x = -1.84 * ease((yr - .08) / .46);
-    }
-    if (hold > .06 && firstAim?.actor === 1 && !prototype) {
-      right = vec(.105, -.044, -.455).applyMatrix4(gun.root.matrixWorld);
-      left = vec(-.107, -.119, .34 + gun.pump.position.z).applyMatrix4(gun.root.matrixWorld);
     }
     for (const { node, x, t: spawn, sign } of tray) {
       const age = t - spawn;
@@ -389,19 +351,20 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
       if (actor && age < 1.87) {
         const s = home.x < 0 ? -1 : 1;
         const into = ease(age / .42) * (1 - ease((age - 1.30) / .58));
-        const idle = vec(s * .95, .085, -1.69);
+        const idle = vec(s * .90, .121, -1.97);
         const contact = at.clone().add(vec(s * .04, -.015, -.19));
         if (s === 1) right = idle.lerp(contact, into);
         else left = idle.lerp(contact, into);
         if (type === 'cuffs') right = vec(.92, .09, -1.68).lerp(at.clone().add(vec(.20, .08, -.26)), into);
       }
       if (type === 'cigs' && age > .78 && age < 5.6) {
-        stick.position.set(actor ? .16 : .65, actor ? .62 : .61, actor ? -2.23 : 1.71);
+        if (actor) stick.position.copy(dealer.jaw.getWorldPosition(vec())).add(vec(.26, .062, .11));
+        else stick.position.set(.65, .61, 1.71);
         stick.rotation.set(0, actor ? -.55 : .84, -.16 + .09 * Math.sin(age * 2));
         puffs = { t: start + .78, from: stick.position.clone().add(vec(.13, 0, .06)) };
         if (actor && age < 3.0) {
           const puff = ease((age - .78) / .36) * (1 - ease((age - 2.2) / .8));
-          right = (right || vec(.96, .09, -2.12)).lerp(vec(.24, .57, -2.42), puff);
+          right = (right || vec(.88, .121, -1.97)).lerp(stick.position.clone().add(vec(.10,-.10,.11)), puff);
         }
       }
       if (type === 'glass' || type === 'saw' || type === 'inverter') {
@@ -435,7 +398,7 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
     const hues = { glass: 0xc9e1e5, saw: 0xfaa03b, inverter: 0x71f0ff, wires: 0xffa969, shatter: 0xf5f5f1 };
     for (const [i, piece] of particles.entries()) {
       const u = sparks ? sparks.age - i * .008 : 9;
-      piece.visible = sparks && u >= 0 && u < .73;
+      piece.visible = Boolean(sparks) && u >= 0 && u < .73;
       if (!piece.visible) continue;
       piece.material.opacity = 1 - u / .73;
       piece.material.color.setHex(hues[sparks.type]);
@@ -461,15 +424,15 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
   }
 
   function draw(t, dt, state, phase, ready, speak, render = true) {
-    const selected = phase === 'landing' ? 'landing' :
+    const selected = cover ? 'cover' : phase === 'landing' ? 'landing' :
       transientCamera && transientCamera.expires > t ? transientCamera.focus : 'room';
     const preset = (portrait ? portraits : frame)[selected];
     const targetPos = vec(...preset[0]), targetAim = vec(...preset[1]);
     const jolt = activeShot && activeShot.t <= t ? Math.exp(-(t - activeShot.t) * 7) * (activeShot.event.damage ? .043 : .009) : 0;
-    const handHeld = Math.sin(t * .41) * .062 + Math.sin(t * .9) * .021;
+    const handHeld = cover ? 0 : Math.sin(t * .41) * .062 + Math.sin(t * .9) * .021;
     targetPos.x += handHeld + Math.sin(t * 74) * jolt;
-    targetPos.y += Math.sin(t * .86) * .031 + Math.cos(t * 55) * jolt;
-    targetAim.x += Math.sin(t * .58) * .054;
+    targetPos.y += cover ? 0 : Math.sin(t * .86) * .031 + Math.cos(t * 55) * jolt;
+    targetAim.x += cover ? 0 : Math.sin(t * .58) * .054;
     if (prototype) {
       targetPos.x += Math.sin(t * .84) * .46;
       targetPos.y += Math.sin(t * .91 + .7) * .18;
@@ -481,23 +444,17 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
     aimAt.lerp(targetAim, easeTime);
     camera.fov = T.MathUtils.lerp(camera.fov, preset[2], easeTime);
     camera.lookAt(aimAt);
-    camera.rotateZ(Math.sin(t * .46) * .003 + jolt * Math.sin(t * 66) * .12);
+    if (!cover) camera.rotateZ(Math.sin(t * .46) * .003 + jolt * Math.sin(t * 66) * .12);
     camera.updateProjectionMatrix();
     initialized = true;
 
-    const { maintain, fired } = setGun(t, state, ready);
-    const { left, right, puffs } = updateProps(t, maintain);
+    const { maintain, fired, heldByDealer, brace } = setGun(t, dt, state, ready);
+    const { left, right, puffs } = updateProps(t);
     const hit = t >= hitAt ? Math.exp(-Math.max(0, t - hitAt) * 2.4) : 0;
     const dead = t >= deathAt ? ease((t - deathAt) / 1.46) : 0;
-    dealer.pose({ t, hit, dead, left, right, hold: Boolean(left || right),
-      intent: Math.max(speak * .74, maintain * .39), speak, focus: gun.root.position.x });
-    for (const [i, soft] of fog.entries()) {
-      const k = (i * .077 + t * .018) % 1;
-      soft.position.set(-3.7 + k * 7.4, .25 + (i % 5) * .29 + .32 * Math.sin(k * Math.PI),
-        -1.63 - (i % 4) * .48 + Math.sin(i * 3.13) * .45);
-      soft.scale.set(2.9 + (i % 4) * .29, .43 + (i % 3) * .26, 1);
-      soft.material.opacity = .27 * Math.sin(k * Math.PI) * (i % 6 ? .72 : 1.28);
-    }
+    dealer.pose({ t, hit, dead, left, right, cover, grip: heldByDealer ? gun.root : null,
+      rack: gun.rack.position.z, brace, intent: Math.max(speak * .74, maintain * .39),
+      speak, focus: gun.root.position.x });
     updateClouds(t, smokeAt, smokeFrom, gunSmoke, .50, .085);
     updateClouds(t, puffs?.t ?? -20, puffs?.from || smokeFrom, cigSmoke, .56, .28);
     flash.visible = fired >= 0 && fired < .11 && Boolean(activeShot?.event.damage);
@@ -511,8 +468,7 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
       plasma.position.copy(flash.position);
       plasma.intensity = (1 - fired / .11) * 76 * scale;
     } else plasma.intensity = 0;
-    if (lighting) lighting.update(t, state.round, Boolean(state.wires));
-    if (room) room.monitor.update(state, t);
+    light(t);
     for (const node of panel) node.update();
     if (render) renderer.render(scene, camera);
   }
