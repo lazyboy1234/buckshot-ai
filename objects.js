@@ -333,6 +333,7 @@ export function buildDealer(scene, m, prototype) {
     return { body, skull: face, head: face, hands: [], pose({ hit, dead }) {
       face.position.y = .65 + hit * .45 - dead * .64;
       face.position.z = -hit * .41;
+      face.visible = dead < .65;
       face.scale.setScalar(dead ? .28 : .46);
     } };
   }

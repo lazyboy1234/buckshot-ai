@@ -301,7 +301,7 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
         facesSelf ? vec(.68, 1.55, 3.78) : vec(.03, 1.06, -2.62);
       if (prototype && shooter === 1 && facesSelf) {
         dealer.skull.getWorldPosition(aimPoint);
-        muzzleWorld.copy(aimPoint).add(vec(-.21, -.057, .443));
+        muzzleWorld.copy(aimPoint).add(vec(-.24, .162, .451));
       }
       if (squared) aimPoint.copy(muzzleWorld).add(vec(.05, .23, -2));
       const heading = aimPoint.sub(muzzleWorld).normalize();
@@ -432,7 +432,7 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
       piece.position.copy(sparks.from).add(vec(Math.sin(i * 121.2) * u * .82,
         u * (1.10 + Math.sin(i * 61) * .7) - 1.2 * u ** 2, Math.cos(i * 71) * u * .64));
       piece.rotation.set(i + 7 * u, i * .3 + u * 9, -.3 + i * .3);
-      piece.scale.set(1.7, i % 3 ? .43 : 1.14, 1);
+      piece.scale.set(prototype ? 2.8 : 1.7, i % 3 ? .60 : 1.14, 1);
     }
     return { left, right, puffs };
   }
