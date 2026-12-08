@@ -61,7 +61,7 @@ body[data-phase="match"] #scene-shade { box-shadow: inset 0 -10vh 16vh -12vh #08
 .kicker { text-transform: uppercase; font-size: 12px; font-weight: 800; letter-spacing: .13em; color: var(--active); }
 #round-title { font-weight: 740; line-height: 1.15; font-size: clamp(13px, 1.28vw, 20px); }
 .loads { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; align-items: center; }
-.pot { text-align: center; font-size: 11px; color: #cdd2c9; margin-top: 6px; font-weight: 710; letter-spacing: .08em; }
+.pot { display: table; margin: 6px auto 0; padding: 3px 6px; background: #171b18; text-align: center; font-size: 11px; color: #cdd2c9; font-weight: 710; letter-spacing: .08em; }
 .ammo { display: inline-flex; min-height: 26px; gap: 6px; align-items: center; padding: 2px 7px; color: var(--paper); background: #181d19; border: 1px solid #4e574b; font-size: 11px; font-weight: 790; white-space: nowrap; }
 .ammo::before { display: block; width: 5px; height: 10px; background: var(--ammo); border-bottom: 2px solid #c5aa75; content: ""; }
 .ammo.live { --ammo: var(--live); }

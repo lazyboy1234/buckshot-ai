@@ -337,7 +337,7 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
       } else node.visible = true;
     }
     if (!prototype) {
-      crate.visible = stockIn?.supplies && yr > 0 && yr < 2.75;
+      crate.visible = Boolean(stockIn?.supplies && yr > 0 && yr < 2.75);
       crate.position.y = .02 - ease((yr - 1.96) / .77) * .52;
       lid.rotation.x = -1.84 * ease((yr - .08) / .46);
     }
