@@ -173,6 +173,15 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
     piece.visible = false;
     return piece;
   });
+  const arcPoints = new Float32Array(14 * 3);
+  const arcGeometry = new T.BufferGeometry();
+  arcGeometry.setAttribute('position', new T.BufferAttribute(arcPoints, 3));
+  const arc = new T.Line(arcGeometry, new T.LineBasicMaterial({ color: 0xadf9ff, toneMapped: false,
+    transparent: true, opacity: .84, blending: T.AdditiveBlending, depthWrite: false }));
+  arc.frustumCulled = false;
+  arc.visible = false;
+  const relay = new T.PointLight(0x52fff3, 0, 1.35, 1.4);
+  scene.add(arc, relay);
   const ray = new T.Raycaster();
   const panel = debug ? [
     new T.BoxHelper(dealer.skull, 0x7bfb79),
@@ -200,7 +209,7 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
     for (const shell of tray) scene.remove(shell.node);
     for (const shell of fliers) scene.remove(shell.node);
     tray.length = fliers.length = 0;
-    stockIn = { t, supplies: Boolean(inventory[0].length) };
+    stockIn = { t, supplies: !debug && Boolean(inventory[0].length) };
     layout = prototype ? [[], []] : inventory.map((items, actor) => items.map((type, index) => {
       const node = itemModel(type, m);
       node.userData.actor = actor;
@@ -290,6 +299,10 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
       if (squared) new T.Box3().setFromObject(dealer.jaw || dealer.skull).getCenter(muzzleWorld);
       const aimPoint = shooter === 1 ? facesSelf ? vec(-.44, 1.05, -2.62) : vec(.17, 1.25, 3.70) :
         facesSelf ? vec(.68, 1.55, 3.78) : vec(.03, 1.06, -2.62);
+      if (prototype && shooter === 1 && facesSelf) {
+        dealer.skull.getWorldPosition(aimPoint);
+        muzzleWorld.copy(aimPoint).add(vec(-.21, -.057, .443));
+      }
       if (squared) aimPoint.copy(muzzleWorld).add(vec(.05, .23, -2));
       const heading = aimPoint.sub(muzzleWorld).normalize();
       const turned = new T.Quaternion().setFromUnitVectors(Z, heading);
@@ -390,6 +403,25 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
     stick.visible = Boolean(puffs);
     if (t - wireAt < 1.06) sparks = { type: 'wires', age: t - wireAt, from: vec(2.48, .31, -.56) };
     if (prototype && t - deathAt < .8) sparks = { type: 'shatter', age: t - deathAt, from: vec(0, .67, -2.57) };
+    arc.visible = Boolean(sparks && (sparks.type === 'inverter' || sparks.type === 'wires') &&
+      sparks.age >= 0 && sparks.age < .66 && Math.sin(sparks.age * 45) > -.36);
+    relay.intensity = arc.visible ? 3.6 * (1 - sparks.age / .72) : 0;
+    if (arc.visible) {
+      const inverter = sparks.type === 'inverter';
+      arc.material.color.setHex(inverter ? 0x9afaff : 0xffcb82);
+      relay.color.setHex(inverter ? 0x59f4ff : 0xff933b);
+      relay.position.copy(sparks.from).add(vec(0, .12, 0));
+      const start = sparks.from.clone().add(vec(-.24, .15, .04));
+      const end = sparks.from.clone().add(vec(.29, .18, -.16));
+      for (let i = 0; i < arcPoints.length / 3; i++) {
+        const u = i / (arcPoints.length / 3 - 1), wiggle = Math.sin(Math.PI * u);
+        const contact = start.clone().lerp(end, u);
+        contact.y += .10 * (Math.sin(i * 2.9 + t * 69) + 1.6) * wiggle;
+        contact.z += .073 * Math.sin(i * 3.7 - t * 61) * wiggle;
+        contact.toArray(arcPoints, i * 3);
+      }
+      arcGeometry.attributes.position.needsUpdate = true;
+    }
     const hues = { glass: 0xc9e1e5, saw: 0xfaa03b, inverter: 0x71f0ff, wires: 0xffa969, shatter: 0xf5f5f1 };
     for (const [i, piece] of particles.entries()) {
       const u = sparks ? sparks.age - i * .008 : 9;
