@@ -460,6 +460,12 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
     targetPos.x += handHeld + Math.sin(t * 74) * jolt;
     targetPos.y += Math.sin(t * .86) * .031 + Math.cos(t * 55) * jolt;
     targetAim.x += Math.sin(t * .58) * .054;
+    if (prototype) {
+      targetPos.x += Math.sin(t * .84) * .46;
+      targetPos.y += Math.sin(t * .91 + .7) * .18;
+      targetPos.z += Math.cos(t * .86) * .31;
+      targetAim.x += Math.sin(t * .65 - .38) * .23;
+    }
     const easeTime = initialized ? 1 - Math.exp(-dt * 1.95) : 1;
     camera.position.lerp(targetPos, easeTime);
     aimAt.lerp(targetAim, easeTime);
