@@ -147,7 +147,7 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
   }
 
   let firstAim, activeShot, itemEffect, shaft, ejection, stockIn, transientCamera;
-  let hitAt = -30, deathAt = -30, smokeAt = -30, wireAt = -30;
+  let hitAt = -30, deathAt = Infinity, smokeAt = -30, wireAt = -30;
   let layout = [[], []];
   const fliers = [], tray = [];
   const crate = new T.Group();
@@ -204,7 +204,10 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
 
   function load(inventory, left, t, nextRound) {
     firstAim = activeShot = itemEffect = null;
-    if (nextRound) deathAt = hitAt = -30;
+    if (nextRound) {
+      deathAt = Infinity;
+      hitAt = -30;
+    }
     for (const row of layout) for (const item of row) scene.remove(item);
     for (const shell of tray) scene.remove(shell.node);
     for (const shell of fliers) scene.remove(shell.node);
@@ -299,9 +302,10 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
       if (squared) new T.Box3().setFromObject(dealer.jaw || dealer.skull).getCenter(muzzleWorld);
       const aimPoint = shooter === 1 ? facesSelf ? vec(-.44, 1.05, -2.62) : vec(.17, 1.25, 3.70) :
         facesSelf ? vec(.68, 1.55, 3.78) : vec(.03, 1.06, -2.62);
-      if (prototype && shooter === 1 && facesSelf) {
+      const aimingAtDealer = shooter === 1 ? facesSelf : !facesSelf;
+      if (aimingAtDealer && !squared) {
         dealer.skull.getWorldPosition(aimPoint);
-        muzzleWorld.copy(aimPoint).add(vec(-.24, .162, .451));
+        if (shooter === 1) muzzleWorld.copy(aimPoint).add(vec(-.26, .16, prototype ? .55 : .61));
       }
       if (squared) aimPoint.copy(muzzleWorld).add(vec(.05, .23, -2));
       const heading = aimPoint.sub(muzzleWorld).normalize();
@@ -392,9 +396,13 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
         if (type === 'cuffs') right = vec(.92, .09, -1.68).lerp(at.clone().add(vec(.20, .08, -.26)), into);
       }
       if (type === 'cigs' && age > .78 && age < 5.6) {
-        stick.position.set(actor ? .20 : .65, actor ? .819 : .61, actor ? -2.255 : 1.71);
+        stick.position.set(actor ? .16 : .65, actor ? .62 : .61, actor ? -2.23 : 1.71);
         stick.rotation.set(0, actor ? -.55 : .84, -.16 + .09 * Math.sin(age * 2));
         puffs = { t: start + .78, from: stick.position.clone().add(vec(.13, 0, .06)) };
+        if (actor && age < 3.0) {
+          const puff = ease((age - .78) / .36) * (1 - ease((age - 2.2) / .8));
+          right = (right || vec(.96, .09, -2.12)).lerp(vec(.24, .57, -2.42), puff);
+        }
       }
       if (type === 'glass' || type === 'saw' || type === 'inverter') {
         sparks = { type, age: age - (type === 'glass' ? 1.04 : .64), from: at };
@@ -402,7 +410,9 @@ export function makeWorld(mount, { prototype = false, debug = false } = {}) {
     }
     stick.visible = Boolean(puffs);
     if (t - wireAt < 1.06) sparks = { type: 'wires', age: t - wireAt, from: vec(2.48, .31, -.56) };
-    if (prototype && t - deathAt < .8) sparks = { type: 'shatter', age: t - deathAt, from: vec(0, .67, -2.57) };
+    if (prototype && t >= deathAt && t - deathAt < .8) {
+      sparks = { type: 'shatter', age: t - deathAt, from: vec(0, .67, -2.57) };
+    }
     arc.visible = Boolean(sparks && (sparks.type === 'inverter' || sparks.type === 'wires') &&
       sparks.age >= 0 && sparks.age < .66 && Math.sin(sparks.age * 45) > -.36);
     relay.intensity = arc.visible ? 3.6 * (1 - sparks.age / .72) : 0;

@@ -358,9 +358,9 @@ export function buildDealer(scene, m, prototype) {
   }
 
   function pose({ t, hit, dead, speak, focus, intent, left, right, hold }) {
-    body.position.y = Math.sin(t * 1.44) * .024 - dead * .61;
-    body.position.z = -2.57 - hit * .32 - dead * .34 + intent * .09;
-    body.rotation.x = -.054 - hit * .28 - dead * .61 + intent * .17;
+    body.position.y = -.37 + Math.sin(t * 1.44) * .024 - hit * .14 - dead * .58;
+    body.position.z = -2.82 - hit * .38 - dead * .42 + intent * .09;
+    body.rotation.x = -.33 - hit * .31 - dead * .80 + intent * .17;
     face.head.rotation.x = -.07 + .055 * Math.sin(1.18 * t) - hit * .24 - intent * .09;
     face.head.rotation.y = T.MathUtils.clamp(focus * .24, -.45, .45) + .13 * Math.sin(.60 * t) * (.35 + speak);
     face.head.rotation.z = .048 * Math.sin(t * .8) + speak * .10 - hit * .23;
@@ -375,7 +375,7 @@ export function buildDealer(scene, m, prototype) {
     for (const [i, hand] of hands.entries()) {
       const sign = i ? 1 : -1;
       const at = i ? right : left;
-      const idle = new T.Vector3(sign * .97, .093 + Math.sin(t * 1.8 + i) * .015, -1.69 - dead * .5);
+      const idle = new T.Vector3(sign * .97, .093 + Math.sin(t * 1.8 + i) * .015 - dead * .21, -2.12 - dead * .43);
       const shoulder = body.localToWorld(new T.Vector3(sign * .58, .43, -.12));
       hand.pose(at || idle, shoulder, hold ? .79 : .22 + .15 * Math.sin(t * 1.7 + sign), sign * .095);
     }
