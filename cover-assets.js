@@ -30,6 +30,35 @@ export async function loadCoverAssets() {
   };
 }
 
+function widenBarrels(barrels) {
+  const { geometry, scale, position: center } = barrels;
+  const vertices = geometry.getAttribute('position');
+  const normals = geometry.getAttribute('normal');
+  const normal = vector();
+  const { lerp, smoothstep } = T.MathUtils;
+
+  for (let i = 0; i < vertices.count; i++) {
+    const y = vertices.getY(i) * scale.y + center.y;
+    const z = vertices.getZ(i) * scale.z + center.z;
+    // Leave the common mount narrow. The forward tube sits lower and behind the bore.
+    const tube = 1 - smoothstep(y, .047, .080);
+    const flare = smoothstep(z, .28, .66);
+    const width = 1 + flare * lerp(.44, .29, tube);
+    const height = 1 + flare * lerp(.44, .22, tube);
+    const axis = lerp(.11865, .0134, tube);
+    const drop = tube * .039 * smoothstep(z, .77, 1.15);
+    const setback = tube * .090 * smoothstep(z, .81, 1.27);
+    vertices.setXYZ(i, vertices.getX(i) * width,
+      (axis + (y - axis) * height - drop - center.y) / scale.y,
+      vertices.getZ(i) - setback / scale.z);
+    normal.set(normals.getX(i) / width, normals.getY(i) / height, normals.getZ(i)).normalize();
+    normals.setXYZ(i, normal.x, normal.y, normal.z);
+  }
+  vertices.needsUpdate = normals.needsUpdate = true;
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+}
+
 export function buildGun(scene, gun) {
   const root = new T.Group();
   root.scale.set(1.62, 1.77, 1.035);
@@ -40,6 +69,7 @@ export function buildGun(scene, gun) {
   const foreEnd = gun.getObjectByName('Pump');
   const actionBars = gun.getObjectByName('ActionBars');
   const barrels = gun.getObjectByName('Barrels');
+  widenBarrels(barrels);
   const slide = gun.getObjectByName('Slide');
   const slideAt = slide.position.z;
   const barrelLength = new T.Group();
@@ -66,6 +96,15 @@ function handBasis(forward, palm) {
   const x = y.clone().cross(palm).normalize();
   return new T.Matrix4().makeBasis(x, y, x.clone().cross(y));
 }
+
+const relaxedCurl = [.67, 1.04, .68];
+const gripCurl = [
+  // Close the lower fingers around the handle; the index bends less to reach the guard.
+  { Thumb: [.32, .68, .48], Index: [.60, .91, .55], Middle: [.96, 1.29, .90],
+    Ring: [1.02, 1.32, .96], Pinky: [1.04, 1.31, .98] },
+  { Thumb: [.52, .68, .43], Index: [.42, .82, .54], Middle: [.43, .87, .58],
+    Ring: [.44, .88, .65], Pinky: [.49, .99, .71] },
+];
 
 function armRig(model, side, screenSide) {
   const joint = (part) => model.getObjectByName(side + part);
@@ -101,7 +140,7 @@ function armRig(model, side, screenSide) {
     bone.updateMatrixWorld(true);
   }
 
-  return function solve(at, forward, face, curl, trigger, brace, collapsed) {
+  return function solve(at, forward, face, curl, grasp, brace, collapsed) {
     const shoulder = position(upper);
     const armLength = upperLength * model.parent.scale.x;
     const forearmLength = foreLength * model.parent.scale.x;
@@ -135,22 +174,22 @@ function armRig(model, side, screenSide) {
     wrist.scale.setScalar(1 + .17 * brace);
     const curlRotation = new T.Quaternion();
     for (const { bone, axis, rest, name, segment } of fingers) {
-      const weight = name === 'Thumb' ? (trigger ? .91 : .43) : name === 'Index' && trigger ? .42 : 1;
-      bone.quaternion.copy(rest).multiply(curlRotation.setFromAxisAngle(axis,
-        curl * weight * [0, .67, 1.04, .68][segment]));
+      const jointCurl = grasp?.[name][segment - 1] ??
+        relaxedCurl[segment - 1] * (name === 'Thumb' ? .43 : 1);
+      bone.quaternion.copy(rest).multiply(curlRotation.setFromAxisAngle(axis, curl * jointCurl));
     }
   };
 }
 
-const triggerGrip = vector(-.108, -.135, -.544);
-const triggerBrace = vector(-.170, -.134, -.430);
-const pumpGrip = vector(-.003, -.169, .650);
-const triggerDirection = vector(.18, .13, .97).normalize();
-const triggerBraceDirection = vector(.87, .16, .15).normalize();
-const pumpDirection = vector(-.77, .57, .18).normalize();
-const triggerPalm = vector(.97, -.21, -.06).normalize();
-const triggerBracePalm = vector(.22, -.15, .95).normalize();
-const pumpPalm = vector(.29, .83, -.13).normalize();
+const triggerGrip = vector(-.146, -.129, -.633);
+const triggerBrace = vector(-.152, -.132, -.628);
+const pumpGrip = vector(-.009, -.153, .635);
+const triggerDirection = vector(.30, .07, .95).normalize();
+const triggerBraceDirection = vector(.28, -.10, .955).normalize();
+const pumpDirection = vector(-.67, .71, .19).normalize();
+const triggerPalm = vector(.96, -.20, -.06).normalize();
+const triggerBracePalm = vector(.96, -.10, -.09).normalize();
+const pumpPalm = vector(.65, .73, -.05).normalize();
 
 export function buildDealer(scene, model, mask) {
   const body = new T.Group();
@@ -223,7 +262,7 @@ export function buildDealer(scene, model, mask) {
         at.y -= dead * .46;
         at.z -= dead * .64;
       }
-      solve(at, direction, normal, grabbing ? 1.16 : hands[i] ? .53 : .15, grabbing && i === 0,
+      solve(at, direction, normal, grabbing ? 1 : hands[i] ? .53 : .15, grabbing ? gripCurl[i] : undefined,
         grabbing ? brace * (1 - hit) : 0, dead > .15);
     }
   }
