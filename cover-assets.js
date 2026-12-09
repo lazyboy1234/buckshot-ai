@@ -100,10 +100,10 @@ function handBasis(forward, palm) {
 const relaxedCurl = [.67, 1.04, .68];
 const gripCurl = [
   // Close the lower fingers around the handle; the index bends less to reach the guard.
-  { Thumb: [.32, .68, .48], Index: [.60, .91, .55], Middle: [.96, 1.29, .90],
-    Ring: [1.02, 1.32, .96], Pinky: [1.04, 1.31, .98] },
-  { Thumb: [.52, .68, .43], Index: [.42, .82, .54], Middle: [.43, .87, .58],
-    Ring: [.44, .88, .65], Pinky: [.49, .99, .71] },
+  { Thumb: [.24, .56, .43], Index: [.50, .85, .50], Middle: [.97, 1.19, .88],
+    Ring: [1.04, 1.28, .92], Pinky: [1.10, 1.29, .93] },
+  { Thumb: [.65, .77, .54], Index: [.33, .86, .60], Middle: [.44, .94, .61],
+    Ring: [.37, .88, .61], Pinky: [.31, .78, .58] },
 ];
 
 function armRig(model, side, screenSide) {
@@ -129,8 +129,14 @@ function armRig(model, side, screenSide) {
         .applyQuaternion(rotation(bone).invert());
       return { bone, axis, rest: bone.quaternion.clone(), name, segment };
     }));
+  const elbowBindRotation = rotation(elbow);
+  const forearmPalm = palm.clone().applyQuaternion(elbowBindRotation.clone().invert());
+  const twistBones = [joint('ForeArm1'), joint('ForeArm2')].map((bone, i) => ({
+    bone, rest: bone.quaternion.clone(), amount: i ? .48 : .23,
+    axis: elbowAxis.clone().applyQuaternion(elbowBindRotation).applyQuaternion(rotation(bone).invert()),
+  }));
   const upperLength = first.length(), foreLength = second.length();
-  const idlePole = screenSide < 0 ? vector(-1.23, .10, -1.84) : vector(1.06, .07, -1.24);
+  const idlePole = screenSide < 0 ? vector(-1.16, .13, -1.54) : vector(1.16, .09, -1.10);
   const actionPole = vector(screenSide * 1.43, .23, -1.69);
 
   function point(bone, rest, axis, at) {
@@ -154,12 +160,13 @@ function armRig(model, side, screenSide) {
     const elbowRadius = Math.sqrt(Math.max(0, armLength ** 2 - along ** 2));
     const up = vector(0, 1, 0).addScaledVector(direction, -direction.y);
     const rise = up.length();
-    const belowFelt = !collapsed && elbowCenter.y + bend.y * elbowRadius < .145;
+    const elbowHeight = T.MathUtils.lerp(.246, .174, brace);
+    const belowFelt = !collapsed && elbowCenter.y + bend.y * elbowRadius < elbowHeight - .008;
     if ((brace > 0 || belowFelt) && elbowRadius * rise > .001) {
       // Rotate the elbow on its IK circle to keep the arm above the table.
       up.divideScalar(rise);
       const outward = direction.clone().cross(up);
-      const height = T.MathUtils.clamp((.158 - elbowCenter.y) / (elbowRadius * rise), -1, 1);
+      const height = T.MathUtils.clamp((elbowHeight - elbowCenter.y) / (elbowRadius * rise), -1, 1);
       const side = outward.dot(bend) < 0 ? -1 : 1;
       const rest = up.multiplyScalar(height).addScaledVector(outward, side * Math.sqrt(1 - height ** 2));
       bend.lerp(rest, belowFelt ? 1 : brace).normalize();
@@ -169,9 +176,19 @@ function armRig(model, side, screenSide) {
     point(upper, upperRest, upperAxis, hinge);
     point(elbow, elbowRest, elbowAxis, end);
 
+    // Spread wrist roll along the forearm instead of twisting only at the hand seam.
+    const forearmDirection = end.clone().sub(hinge).normalize();
+    const currentPalm = forearmPalm.clone().applyQuaternion(rotation(elbow)).projectOnPlane(forearmDirection).normalize();
+    const desiredPalm = face.clone().projectOnPlane(forearmDirection).normalize();
+    const roll = Math.atan2(forearmDirection.dot(currentPalm.clone().cross(desiredPalm)), currentPalm.dot(desiredPalm));
+    const twist = T.MathUtils.clamp(roll, -1.65, 1.65);
+    for (const { bone, rest, axis, amount } of twistBones) {
+      bone.quaternion.copy(rest);
+      bone.rotateOnAxis(axis, amount * twist);
+    }
     const wanted = new T.Quaternion().setFromRotationMatrix(handBasis(forward, face)).multiply(restPalm);
     wrist.quaternion.copy(rotation(wrist.parent).invert()).multiply(wanted);
-    wrist.scale.setScalar(1 + .17 * brace);
+    wrist.scale.setScalar(1.10 + .13 * brace);
     const curlRotation = new T.Quaternion();
     for (const { bone, axis, rest, name, segment } of fingers) {
       const jointCurl = grasp?.[name][segment - 1] ??
@@ -181,15 +198,15 @@ function armRig(model, side, screenSide) {
   };
 }
 
-const triggerGrip = vector(-.146, -.129, -.633);
-const triggerBrace = vector(-.152, -.132, -.628);
-const pumpGrip = vector(-.009, -.153, .635);
-const triggerDirection = vector(.30, .07, .95).normalize();
-const triggerBraceDirection = vector(.28, -.10, .955).normalize();
-const pumpDirection = vector(-.67, .71, .19).normalize();
+const triggerGrip = vector(-.115, -.140, -.708);
+const triggerBrace = vector(-.127, -.111, -.700);
+const pumpGrip = vector(-.119, -.200, .638);
+const triggerDirection = vector(.22, .07, .97).normalize();
+const triggerBraceDirection = vector(.37, -.14, .918).normalize();
+const pumpDirection = vector(-.28, .95, .12).normalize();
 const triggerPalm = vector(.96, -.20, -.06).normalize();
-const triggerBracePalm = vector(.96, -.10, -.09).normalize();
-const pumpPalm = vector(.65, .73, -.05).normalize();
+const triggerBracePalm = vector(.94, -.08, -.26).normalize();
+const pumpPalm = vector(.94, .29, .16).normalize();
 
 export function buildDealer(scene, model, mask) {
   const body = new T.Group();
@@ -224,7 +241,7 @@ export function buildDealer(scene, model, mask) {
   const lowerTeeth = mask.getObjectByName('Jaw');
   mask.add(jaw, skull);
 
-  function pose({ t, hit, dead, left, right, speak, focus, intent, grip, rack, cover, brace }) {
+  function pose({ t, hit, dead, left, right, speak, focus, intent, grip, rack, rackScale, cover, brace }) {
     const breath = Math.sin(t * 1.87) * .019;
     body.position.set(.012, -.53 + breath - .33 * hit - .75 * dead, -2.53 - .25 * hit - .78 * dead);
     body.rotation.set(.27 + intent * .10 - .32 * hit - 1.04 * dead, -.045 * Math.sin(t * .38),
@@ -241,12 +258,16 @@ export function buildDealer(scene, model, mask) {
     lowerTeeth.position.y = -speak * (.004 + Math.abs(Math.sin(t * 16)) * .013);
     mask.updateMatrixWorld(true);
 
+    // Hunch the upper body without moving the mask or its aim point.
+    spine.rotateX(.14 * (1 - dead));
+    spine.updateMatrixWorld(true);
+
     const hands = [left, right];
     const poses = [[triggerGrip, triggerDirection, triggerPalm], [pumpGrip, pumpDirection, pumpPalm]];
     for (const [i, solve] of arms.entries()) {
       const sign = i ? 1 : -1;
       const [contact, fingers, palm] = poses[i];
-      let at = hands[i] ?? vector(sign * .88, .121 + .016 * Math.sin(t * 1.78 + i), -1.97);
+      let at = hands[i]?.clone() ?? vector(sign * .88, .267 + .010 * Math.sin(t * 1.78 + i), -1.97);
       const grabbing = Boolean(grip) && !hands[i] && dead < .1;
       const direction = grabbing ? fingers.clone().lerp(i ? fingers : triggerBraceDirection, brace)
         .applyQuaternion(grip.quaternion) :
@@ -255,12 +276,17 @@ export function buildDealer(scene, model, mask) {
         .applyQuaternion(grip.quaternion) : vector(0, -1, -.12);
       if (grabbing) {
         at = contact.clone();
-        if (i) at.z += rack;
+        if (i) at.z = at.z * rackScale + rack;
         else at.lerp(triggerBrace, brace);
         at.applyMatrix4(grip.matrixWorld);
       } else if (dead) {
-        at.y -= dead * .46;
-        at.z -= dead * .64;
+        // Retract over the back rail before the wrists drop with the slumping torso.
+        const retract = T.MathUtils.smoothstep(dead, 0, .45);
+        const fall = T.MathUtils.smoothstep(dead, .36, .95);
+        at.y += .13 * Math.sin(retract * Math.PI * .65) - .49 * fall;
+        at.z -= .75 * retract + .10 * fall;
+      } else if (hands[i]) {
+        at.y = Math.max(at.y, .247);
       }
       solve(at, direction, normal, grabbing ? 1 : hands[i] ? .53 : .15, grabbing ? gripCurl[i] : undefined,
         grabbing ? brace * (1 - hit) : 0, dead > .15);

@@ -9,9 +9,9 @@ const Z = vec(0, 0, 1);
 const clamp = (x, min = 0, max = 1) => T.MathUtils.clamp(x, min, max);
 const ease = (x) => { const t = clamp(x); return t * t * (3 - 2 * t); };
 const idlePos = () => vec(-.38, .247, .53);
-const idleQ = new T.Quaternion().setFromEuler(new T.Euler(0, 2.57, -.025));
-const dealerHold = vec(.015, .874, -1.44);
-const dealerHoldQ = new T.Quaternion().setFromEuler(new T.Euler(.020, .622, -.019));
+const idleQ = new T.Quaternion().setFromEuler(new T.Euler(0, 2.57, 1.31));
+const dealerHold = vec(-.051, .867, -1.44);
+const dealerHoldQ = new T.Quaternion().setFromEuler(new T.Euler(-.041, .655, -.029));
 const frame = {
   room: [[.03, 1.87, 4.53], [.02, .64, -1.28], 42],
   dealer: [[-.32, 1.64, 3.39], [0, 1.00, -2.01], 37],
@@ -453,7 +453,7 @@ export async function makeWorld(mount, { prototype = false, debug = false, cover
     const hit = t >= hitAt ? Math.exp(-Math.max(0, t - hitAt) * 2.4) : 0;
     const dead = t >= deathAt ? ease((t - deathAt) / 1.46) : 0;
     dealer.pose({ t, hit, dead, left, right, cover, grip: heldByDealer ? gun.root : null,
-      rack: gun.rack.position.z, brace, intent: Math.max(speak * .74, maintain * .39),
+      rack: gun.rack.position.z, rackScale: gun.rack.scale.z, brace, intent: Math.max(speak * .74, maintain * .39),
       speak, focus: gun.root.position.x });
     updateClouds(t, smokeAt, smokeFrom, gunSmoke, .50, .085);
     updateClouds(t, puffs?.t ?? -20, puffs?.from || smokeFrom, cigSmoke, .56, .28);
